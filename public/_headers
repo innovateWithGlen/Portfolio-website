@@ -1,0 +1,22 @@
+# Security + caching headers for the static site (Cloudflare Pages reads this
+# file from the deployed output directory; `public/` is copied to `out/`).
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cal.com https://*.cal.com; style-src 'self' 'unsafe-inline' https://cal.com https://*.cal.com; img-src 'self' data: blob: https://cal.com https://*.cal.com; font-src 'self' data:; connect-src 'self' https://cal.com https://*.cal.com; frame-src https://cal.com https://*.cal.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+
+# Content-hashed build assets never change.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Media and icons keep stable names; revalidate weekly.
+/images/*
+  Cache-Control: public, max-age=604800
+
+/icons/*
+  Cache-Control: public, max-age=604800

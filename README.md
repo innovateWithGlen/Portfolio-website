@@ -38,7 +38,7 @@ npm run dev        # http://localhost:3000
 DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db
 ```
 
-Drizzle config: [`drizzle.config.json`](drizzle.config.json) → schema at [`src/db/schema.ts`](src/db/schema.ts).
+Drizzle config: [`drizzle.config.ts`](drizzle.config.ts) → schema at [`src/db/schema.ts`](src/db/schema.ts). It reads `DATABASE_URL` from the environment, so no credentials are committed.
 
 ## Editing content
 
@@ -48,8 +48,16 @@ Drizzle config: [`drizzle.config.json`](drizzle.config.json) → schema at [`src
 
 ## Portraits
 
-- `public/images/glen-portrait.jpg` — original photo (about section)
+- `public/images/glen-portrait.webp` — optimized 1100×1467 portrait (about section)
 - `public/images/glen-cutout.webp` — transparent cutout (hero)
+- `public/images/og-image.jpg` — 1200×630 social preview card
+- `assets/glen-portrait-original.jpg` — full-resolution source (not deployed) used to regenerate the derivatives
+
+Re-export the portrait derivatives from the original with `sharp` (or any image tool): resize to 1100 px wide for `glen-portrait.webp`, and build a 1200×630 `og-image.jpg` for social sharing.
+
+Project carousel thumbnails live in `public/images/projects/*.webp` (880×568, optimized) so the section loads them locally instead of waiting on a screenshot service. Replace a file or update the project's `image` path in `portfolio.json` when a screenshot changes.
+
+Tool logos are self-hosted in `public/icons/` (downloaded from SimpleIcons) so the Tech dock makes no third-party requests.
 
 Regenerate the hero cutout from any photo on a plain light backdrop:
 
@@ -69,7 +77,7 @@ node scripts/build-static.mjs   # output → ./out
 > **Windows:** stop `npm run dev` first — the dev server's file watcher locks
 > `src/app/api`, and the stash step fails with `EPERM` while it's running.
 
-Deploy the `out/` folder to Cloudflare Pages.
+Deploy the `out/` folder to Cloudflare Pages. Security and cache headers are declared in [`public/_headers`](public/_headers) and copied into the export; `next.config.ts` applies the same policy to non-static (`next start` / Vercel) deployments.
 
 ## Other scripts
 

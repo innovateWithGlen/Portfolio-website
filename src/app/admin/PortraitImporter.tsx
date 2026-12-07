@@ -42,10 +42,10 @@ export default function PortraitImporter({ portrait, onImported }: PortraitImpor
       <div className="admin-portrait-grid">
         <div className="admin-portrait-preview">
           <Image
-            src={portrait?.src ?? '/images/glen-portrait.jpg'}
+            src={portrait?.src ?? '/images/glen-portrait.webp'}
             alt="Current portfolio portrait"
-            width={portrait?.width ?? 896}
-            height={portrait?.height ?? 1200}
+            width={portrait?.width ?? 1100}
+            height={portrait?.height ?? 1467}
             unoptimized
           />
         </div>

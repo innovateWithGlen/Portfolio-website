@@ -1,6 +1,6 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element -- tiny external SVG logos from the SimpleIcons CDN */
+/* eslint-disable @next/next/no-img-element -- small self-hosted SVG logos (public/icons) */
 
 import { useEffect, useRef, useState } from 'react';
 
@@ -32,7 +32,6 @@ const tools: Tool[] = [
 const INFLUENCE = 110; // px radius of the magnification effect
 const SPEED = 30; // px/s — matches the Selected work marquee
 const GROUPS = 2; // two identical groups make the -50% loop perfectly seamless
-
 /**
  * macOS-style dock stretched edge to edge, streaming right to left forever.
  * The pill can be wider than one pass of the tool list, so each group repeats
@@ -46,6 +45,8 @@ export default function TechDock() {
   const dockRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
+  const moveFrame = useRef(0);
+  const lastX = useRef(0);
   const [copies, setCopies] = useState(3);
   const [duration, setDuration] = useState(84);
 
@@ -67,7 +68,7 @@ export default function TechDock() {
     return () => window.removeEventListener('resize', measure);
   }, [copies, duration]);
 
-  const onMove = (event: React.MouseEvent<HTMLDivElement>) => {
+  const applyMove = (clientX: number) => {
     const dock = dockRef.current;
     const frame = frameRef.current;
     if (!dock || !frame) return;
@@ -79,13 +80,16 @@ export default function TechDock() {
     const grow = window.innerWidth <= 720 ? 0.22 : 0.4;
     let tipLeft = -1;
     let label = '';
-    const items = dock.querySelectorAll<HTMLElement>('li');
-    items.forEach((item) => {
-      const rect = item.getBoundingClientRect();
-      const distance = Math.abs(event.clientX - (rect.left + rect.width / 2));
+    const items = Array.from(dock.querySelectorAll<HTMLElement>('li'));
+    // Read every rect before writing any styles. Interleaving reads and writes
+    // forces a synchronous layout per item and makes the marquee stutter.
+    const rects = items.map((item) => item.getBoundingClientRect());
+    items.forEach((item, index) => {
+      const rect = rects[index];
+      const distance = Math.abs(clientX - (rect.left + rect.width / 2));
       const t = Math.max(0, 1 - distance / INFLUENCE);
       item.style.setProperty('--dock-scale', (1 + grow * (t * t)).toFixed(3));
-      if (event.clientX >= rect.left - 6 && event.clientX <= rect.right + 6) {
+      if (clientX >= rect.left - 6 && clientX <= rect.right + 6) {
         tipLeft = rect.left + rect.width / 2 - frameRect.left;
         label = item.dataset.label ?? '';
       }
@@ -102,10 +106,28 @@ export default function TechDock() {
     }
   };
 
+  // Coalesce pointer moves into one layout pass per frame.
+  const onMove = (event: React.MouseEvent<HTMLDivElement>) => {
+    lastX.current = event.clientX;
+    if (moveFrame.current) return;
+    moveFrame.current = window.requestAnimationFrame(() => {
+      moveFrame.current = 0;
+      applyMove(lastX.current);
+    });
+  };
+
   const onLeave = () => {
+    if (moveFrame.current) {
+      window.cancelAnimationFrame(moveFrame.current);
+      moveFrame.current = 0;
+    }
     dockRef.current?.querySelectorAll<HTMLElement>('li').forEach((item) => item.style.removeProperty('--dock-scale'));
     if (tipRef.current) tipRef.current.style.opacity = '0';
   };
+
+  useEffect(() => () => {
+    if (moveFrame.current) window.cancelAnimationFrame(moveFrame.current);
+  }, []);
 
   const renderList = (group: number, pass: number) =>
     tools.map((tool) => (
@@ -113,7 +135,7 @@ export default function TechDock() {
         <span className="tech-dock-icon">
           <img
             className="icon-dark"
-            src={`https://cdn.simpleicons.org/${tool.slug}/${tool.color}`}
+            src={`/icons/${tool.slug}.svg`}
             alt=""
             width={26}
             height={26}
@@ -123,7 +145,7 @@ export default function TechDock() {
           {tool.light && (
             <img
               className="icon-light"
-              src={`https://cdn.simpleicons.org/${tool.slug}/${tool.light}`}
+              src={`/icons/${tool.slug}-light.svg`}
               alt=""
               width={26}
               height={26}

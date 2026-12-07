@@ -1,7 +1,7 @@
 'use client';
 
 import { getCalApi } from '@calcom/embed-react';
-import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { useRef, type MouseEvent, type ReactNode } from 'react';
 
 const NAMESPACE = 'glen-booking';
 
@@ -61,19 +61,15 @@ type BookCallButtonProps = {
 export default function BookCallButton({ bookingUrl, theme = 'dark', className, children, onOpen }: BookCallButtonProps) {
   const calRef = useRef<CalInstance | null>(null);
 
-  useEffect(() => {
-    let active = true;
+  // Load the third-party Cal.com embed only when the visitor shows intent
+  // (hover, focus, or touch). A plain click before it is ready still follows
+  // the href and opens Cal.com in a new tab.
+  const preload = () => {
+    if (calRef.current) return;
     loadCal()
-      .then((cal) => {
-        if (active) calRef.current = cal;
-      })
-      .catch(() => {
-        calRef.current = null;
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+      .then((cal) => { calRef.current = cal; })
+      .catch(() => { calRef.current = null; });
+  };
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     onOpen?.();
@@ -100,7 +96,16 @@ export default function BookCallButton({ bookingUrl, theme = 'dark', className, 
   };
 
   return (
-    <a className={className} href={bookingUrl} target="_blank" rel="noreferrer" onClick={handleClick}>
+    <a
+      className={className}
+      href={bookingUrl}
+      target="_blank"
+      rel="noreferrer"
+      onPointerEnter={preload}
+      onPointerDown={preload}
+      onFocus={preload}
+      onClick={handleClick}
+    >
       {children}
     </a>
   );

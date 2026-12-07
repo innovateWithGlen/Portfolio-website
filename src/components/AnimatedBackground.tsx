@@ -28,7 +28,9 @@ export default function AnimatedBackground() {
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const shell = document.querySelector('.site-shell');
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Cap resolution a little lower on phones: the canvas is decorative and
+    // full-viewport at DPR 2 is a lot of pixels to repaint every frame.
+    const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2);
 
     let w = 0;
     let h = 0;
@@ -40,7 +42,7 @@ export default function AnimatedBackground() {
     const mouse = { x: -1e4, y: -1e4 };
 
     const seed = () => {
-      const count = Math.max(26, Math.min(72, Math.floor((w * h) / 26000)));
+      const count = Math.max(20, Math.min(48, Math.floor((w * h) / 32000)));
       nodes = Array.from({ length: count }, () => ({
         x: Math.random() * w,
         y: Math.random() * h,
@@ -68,6 +70,9 @@ export default function AnimatedBackground() {
       // Links between nearby nodes, and from nodes to the cursor.
       const linkBase = light ? 0.15 : 0.17;
       ctx.lineWidth = 1;
+      // Bucket links by opacity and stroke each bucket once. Setting a new
+      // strokeStyle per line was the expensive part of this loop.
+      const buckets = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
       for (let i = 0; i < nodes.length; i++) {
         const a = nodes[i];
         for (let j = i + 1; j < nodes.length; j++) {
@@ -76,12 +81,10 @@ export default function AnimatedBackground() {
           const dy = a.y - b.y;
           const d2 = dx * dx + dy * dy;
           if (d2 > LINK_DIST * LINK_DIST) continue;
-          const alpha = (1 - Math.sqrt(d2) / LINK_DIST) * linkBase;
-          ctx.strokeStyle = `rgba(${rgb},${alpha.toFixed(3)})`;
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.stroke();
+          const t = 1 - Math.sqrt(d2) / LINK_DIST;
+          const bucket = buckets[Math.min(3, Math.floor(t * 4))];
+          bucket.moveTo(a.x, a.y);
+          bucket.lineTo(b.x, b.y);
         }
         const dxm = a.x - mouse.x;
         const dym = a.y - mouse.y;
@@ -95,14 +98,19 @@ export default function AnimatedBackground() {
           ctx.stroke();
         }
       }
+      for (let b = 0; b < buckets.length; b++) {
+        ctx.strokeStyle = `rgba(${rgb},${(linkBase * ((b + 0.5) / buckets.length)).toFixed(3)})`;
+        ctx.stroke(buckets[b]);
+      }
 
       const nodeAlpha = light ? 0.4 : 0.5;
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(${rgb},${nodeAlpha})`;
       for (const n of nodes) {
-        ctx.beginPath();
-        ctx.fillStyle = `rgba(${rgb},${nodeAlpha})`;
+        ctx.moveTo(n.x + n.r, n.y);
         ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-        ctx.fill();
       }
+      ctx.fill();
 
       // Sonar pings expanding from a random node now and then.
       const pingBase = light ? 0.3 : 0.35;

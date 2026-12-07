@@ -22,6 +22,7 @@
 
 ## Selected work
 
+- ROAM SOCIAL (https://roam-social-chi.vercel.app/) — Astro brand site for a mobile bar: seasonal menu, event bookings, WhatsApp enquiries
 - Suraksha Charitable Trust (https://surakshatrustin.org) — full-stack platform, Razorpay, SEO
 - Muna Momo Corner (https://muna-momo-corner.vercel.app/) — mobile-first restaurant web app
 - Modern Dental Clinic Platform — Cloudflare Workers, Cal.com booking automation

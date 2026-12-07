@@ -29,7 +29,12 @@ function subscribeToTheme(onChange: () => void) {
 type Theme = 'dark' | 'light';
 
 function getThemeSnapshot(): Theme {
-  return window.localStorage.getItem('glenweb-theme') === 'light' ? 'light' : 'dark';
+  try {
+    return window.localStorage.getItem('glenweb-theme') === 'light' ? 'light' : 'dark';
+  } catch {
+    // Storage can throw when cookies/site data are blocked; keep the default.
+    return 'dark';
+  }
 }
 
 function getServerThemeSnapshot(): Theme {
@@ -43,13 +48,18 @@ export default function PortfolioPage() {
   const portrait = ui.portrait;
 
   useEffect(() => {
+    document.documentElement.classList.toggle('theme-light', !darkMode);
     document.documentElement.style.colorScheme = theme;
     document.body.style.colorScheme = theme;
     document.body.style.backgroundColor = darkMode ? '#030304' : '#f5f6f8';
   }, [theme, darkMode]);
 
   const toggleTheme = () => {
-    window.localStorage.setItem('glenweb-theme', darkMode ? 'light' : 'dark');
+    try {
+      window.localStorage.setItem('glenweb-theme', darkMode ? 'light' : 'dark');
+    } catch {
+      // Ignore blocked storage; the theme still toggles for this session.
+    }
     window.dispatchEvent(new Event(THEME_EVENT));
   };
 
@@ -76,10 +86,10 @@ export default function PortfolioPage() {
             <div className="portrait-card">
               <div className={`portrait-photo${portrait ? ' portrait-photo-original' : ''}`} style={portrait ? { aspectRatio: `${portrait.width} / ${portrait.height}` } : undefined}>
                 <Image
-                  src={portrait?.src ?? '/images/glen-portrait.jpg'}
+                  src={portrait?.src ?? '/images/glen-portrait.webp'}
                   alt={`Portrait of ${ui.name}`}
-                  width={portrait?.width ?? 896}
-                  height={portrait?.height ?? 1200}
+                  width={portrait?.width ?? 1100}
+                  height={portrait?.height ?? 1467}
                   unoptimized
                 />
               </div>

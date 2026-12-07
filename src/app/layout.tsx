@@ -7,7 +7,10 @@ import './globals.css';
 const { ui } = portfolioData as PortfolioData;
 const title = 'Glen Monteiro — Web & Mobile App Developer';
 const description = 'Glen Monteiro builds web and mobile apps, custom CRM systems, e-commerce websites, and digital visibility strategies for businesses.';
-const socialPortrait = ui.portrait?.src ?? '/images/glen-portrait.jpg';
+const socialPortrait = ui.portrait?.src ?? '/images/og-image.jpg';
+// Applied before first paint so returning light-theme visitors never see a
+// dark flash while React hydrates.
+const themeScript = `try{if(localStorage.getItem('glenweb-theme')==='light'){document.documentElement.classList.add('theme-light');document.documentElement.style.colorScheme='light';}}catch(e){}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://glenmonteiro.dev'),
@@ -65,12 +68,22 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     priceRange: '$$',
   };
 
+  // Escape markup-significant characters so content saved through the dev
+  // admin can never break out of the JSON-LD script tag.
+  const jsonLd = JSON.stringify(personSchema)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+
   return (
     <html lang="en">
       <body>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(personSchema) }}
+          dangerouslySetInnerHTML={{ __html: jsonLd }}
         />
         {children}
       </body>

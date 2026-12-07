@@ -33,36 +33,54 @@ type ProjectsGridProps = {
 
 const AUTO_SPEED_PX_PER_SEC = 50;
 const RESUME_DELAY_MS = 3000;
+const MIN_GROUPS = 3;
+const MAX_GROUPS = 6;
 
 /**
  * "Selected work": an auto-moving infinite carousel the user can also
  * scroll back and forth. Auto-advance runs via requestAnimationFrame on
  * scrollLeft (so native swipe, mouse drag, buttons and keyboard all work),
- * wraps seamlessly at the halfway point (two identical groups), and pauses
- * while hovering, focusing, dragging, or shortly after any manual interaction.
+ * wraps seamlessly after one group, and pauses while hovering, focusing,
+ * dragging, or shortly after any manual interaction.
  */
 export default function ProjectsGrid({ projects }: ProjectsGridProps) {
   const listRef = useRef<HTMLDivElement>(null);
-  const dragState = useRef({ down: false, startX: 0, startScroll: 0, moved: false });
+  const progressRef = useRef<HTMLDivElement>(null);
+  const strideRef = useRef(0);
+  const padRef = useRef(0);
+  const dragState = useRef({ down: false, startX: 0, startScroll: 0, moved: false, captured: false });
   const pauseState = useRef({ hovering: false, focused: false, visible: true, cooldownUntil: 0 });
-  const [canPrev, setCanPrev] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const [groups, setGroups] = useState(MIN_GROUPS);
 
-  const halfScrollWidth = useCallback(() => {
+  const measureStride = useCallback(() => {
     const el = listRef.current;
     if (!el) return 0;
-    return el.scrollWidth / 2;
+    const items = el.querySelectorAll<HTMLElement>('.project-group');
+    // Distance from one group to the next. This ignores the scroll
+    // container's horizontal padding, so the wrap lands exactly on a copy.
+    const stride = items.length > 1
+      ? items[1].getBoundingClientRect().left - items[0].getBoundingClientRect().left
+      : items[0]?.offsetWidth ?? 0;
+    strideRef.current = stride;
+    if (items[0]) {
+      // Left padding, measured in layout pixels so the wrap point stays aligned
+      // with the start of a group at any breakpoint.
+      padRef.current = items[0].getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft;
+    }
+    return stride;
   }, []);
 
   const updateScrollState = useCallback(() => {
     const el = listRef.current;
     if (!el) return;
-    const half = halfScrollWidth();
-    setCanPrev(el.scrollLeft > 4);
-    // Progress maps onto one loop (0..1 across half the track) since the
-    // second half is a seamless duplicate of the first.
-    setProgress(half > 0 ? Math.min(1, Math.max(0, (el.scrollLeft % half) / half)) : 0);
-  }, [halfScrollWidth]);
+    const stride = strideRef.current;
+    // Update the progress bar directly: this runs every animation frame, so a
+    // React state update here would re-render all the cards 60 times a second.
+    if (progressRef.current && stride > 0) {
+      const value = Math.min(1, Math.max(0, (el.scrollLeft % stride) / stride));
+      progressRef.current.style.transform = `scaleX(${value})`;
+    }
+  }, []);
 
   const pokeCooldown = useCallback(() => {
     pauseState.current.cooldownUntil = Date.now() + RESUME_DELAY_MS;
@@ -89,8 +107,14 @@ export default function ProjectsGrid({ projects }: ProjectsGridProps) {
         Date.now() < s.cooldownUntil;
       if (!paused) {
         el.scrollLeft += AUTO_SPEED_PX_PER_SEC * dt;
-        const half = el.scrollWidth / 2;
-        if (half > 0 && el.scrollLeft >= half) el.scrollLeft -= half;
+        const stride = strideRef.current;
+        const pad = padRef.current;
+        // Shift back exactly one group once the leading group has scrolled
+        // fully off the left edge. At that instant the next copy sits exactly
+        // where the previous one did, so the loop never shows a gap or a jump.
+        if (stride > 0 && el.scrollLeft >= stride + pad) {
+          el.scrollLeft = pad + ((el.scrollLeft - pad) % stride);
+        }
         updateScrollState();
       }
       raf = requestAnimationFrame(tick);
@@ -98,6 +122,27 @@ export default function ProjectsGrid({ projects }: ProjectsGridProps) {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [updateScrollState, projects.length]);
+
+  // Keep enough repeated groups to fill the viewport after every wrap. With
+  // four cards one group can be narrower than a laptop screen; two groups then
+  // leave a visible gap at the end. Three (or more on ultrawide screens) keep
+  // the right-to-left loop seamless forever.
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || !projects.length) return;
+    const measure = () => {
+      const group = el.querySelector<HTMLElement>('.project-group');
+      if (!group) return;
+      const stride = group.getBoundingClientRect().width;
+      if (!stride) return;
+      measureStride();
+      const needed = Math.min(MAX_GROUPS, Math.max(MIN_GROUPS, Math.ceil(el.clientWidth / stride) + 1));
+      setGroups((current) => (current === needed ? current : needed));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [measureStride, projects.length]);
 
   // Keep buttons / progress in sync with manual scrolling + viewport changes.
   useEffect(() => {
@@ -130,6 +175,13 @@ export default function ProjectsGrid({ projects }: ProjectsGridProps) {
     pokeCooldown();
     const card = el.querySelector<HTMLElement>('.project-card');
     const amount = card ? card.offsetWidth + 16 : el.clientWidth * 0.8;
+    // The track is a finite window onto an endless loop. When stepping back
+    // past the start, jump forward one whole group first so the smooth scroll
+    // still has room to animate (the groups are identical).
+    if (direction < 0 && el.scrollLeft - amount < 0) {
+      const stride = strideRef.current;
+      if (stride > 0) el.scrollLeft += stride;
+    }
     el.scrollBy({ left: direction * amount, behavior: 'smooth' });
   }, [pokeCooldown]);
 
@@ -139,9 +191,7 @@ export default function ProjectsGrid({ projects }: ProjectsGridProps) {
     const el = listRef.current;
     if (!el) return;
     pokeCooldown();
-    dragState.current = { down: true, startX: event.clientX, startScroll: el.scrollLeft, moved: false };
-    el.classList.add('is-dragging');
-    el.setPointerCapture?.(event.pointerId);
+    dragState.current = { down: true, startX: event.clientX, startScroll: el.scrollLeft, moved: false, captured: false };
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -151,6 +201,14 @@ export default function ProjectsGrid({ projects }: ProjectsGridProps) {
     const dx = event.clientX - state.startX;
     if (Math.abs(dx) > 6) state.moved = true;
     if (state.moved) {
+      // Start dragging only after real movement. Adding `is-dragging` on
+      // pointerdown disables pointer events on cards, so the click never lands
+      // on the link and projects cannot open on laptops.
+      if (!state.captured) {
+        el.setPointerCapture?.(event.pointerId);
+        el.classList.add('is-dragging');
+        state.captured = true;
+      }
       el.scrollLeft = state.startScroll - dx;
       pokeCooldown();
     }
@@ -158,13 +216,17 @@ export default function ProjectsGrid({ projects }: ProjectsGridProps) {
 
   const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     const el = listRef.current;
-    if (dragState.current.down) pokeCooldown();
-    dragState.current.down = false;
+    const state = dragState.current;
+    if (state.down) pokeCooldown();
+    state.down = false;
     el?.classList.remove('is-dragging');
-    try {
-      el?.releasePointerCapture?.(event.pointerId);
-    } catch {
-      // No-op: pointer already released.
+    if (state.captured) {
+      try {
+        el?.releasePointerCapture?.(event.pointerId);
+      } catch {
+        // No-op: pointer already released.
+      }
+      state.captured = false;
     }
   };
 
@@ -192,7 +254,7 @@ export default function ProjectsGrid({ projects }: ProjectsGridProps) {
   };
 
   const renderGroup = (copy: number) => (
-    <div className="project-group" key={copy} aria-hidden={copy === 1 ? 'true' : undefined}>
+    <div className="project-group" key={copy} aria-hidden={copy > 0 ? 'true' : undefined}>
       {projects.map((project, index) => (
         <a
           className="project-card"
@@ -200,7 +262,7 @@ export default function ProjectsGrid({ projects }: ProjectsGridProps) {
           href={project.url}
           target="_blank"
           rel="noreferrer"
-          tabIndex={copy === 1 ? -1 : undefined}
+          tabIndex={copy > 0 ? -1 : undefined}
           draggable={false}
         >
           <div className="project-image-wrap">
@@ -212,7 +274,11 @@ export default function ProjectsGrid({ projects }: ProjectsGridProps) {
               className="project-image"
               src={project.image}
               alt={`${project.title} website preview`}
-              loading="lazy"
+              width={880}
+              height={568}
+              loading={copy === 0 ? 'eager' : 'lazy'}
+              fetchPriority={copy === 0 ? 'low' : undefined}
+              decoding="async"
               draggable={false}
               onError={(event) => { event.currentTarget.style.display = 'none'; }}
             />
@@ -246,7 +312,6 @@ export default function ProjectsGrid({ projects }: ProjectsGridProps) {
                 type="button"
                 className="project-nav-btn"
                 onClick={() => scrollByPage(-1)}
-                disabled={!canPrev}
                 aria-label="Scroll projects backward"
               >
                 <ArrowLeftIcon />
@@ -285,14 +350,13 @@ export default function ProjectsGrid({ projects }: ProjectsGridProps) {
         onKeyDown={onKeyDown}
       >
         <div className="project-track">
-          {renderGroup(0)}
-          {renderGroup(1)}
+          {Array.from({ length: groups }, (_, copy) => renderGroup(copy))}
         </div>
       </div>
 
       <div className="site-container">
         <div className="project-progress" aria-hidden="true">
-          <div className="project-progress-bar" style={{ transform: `scaleX(${progress || 0})` }} />
+          <div className="project-progress-bar" ref={progressRef} />
         </div>
         <p className="project-hint">Auto-scrolling — drag or swipe to explore →</p>
       </div>

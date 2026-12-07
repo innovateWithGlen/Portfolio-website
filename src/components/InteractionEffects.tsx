@@ -11,11 +11,22 @@ import { useEffect } from 'react';
 export default function InteractionEffects() {
   useEffect(() => {
     const root = document.documentElement;
+    let moveFrame = 0;
+    let pointerX = 0;
+    let pointerY = 0;
 
     // Drives the background spotlight so cursor + background feel connected.
+    // Coalesced to one style write per frame: writing CSS variables on every
+    // mousemove invalidates style repeatedly.
     const onMove = (event: MouseEvent) => {
-      root.style.setProperty('--mx', `${event.clientX}px`);
-      root.style.setProperty('--my', `${event.clientY}px`);
+      pointerX = event.clientX;
+      pointerY = event.clientY;
+      if (moveFrame) return;
+      moveFrame = window.requestAnimationFrame(() => {
+        moveFrame = 0;
+        root.style.setProperty('--mx', `${pointerX}px`);
+        root.style.setProperty('--my', `${pointerY}px`);
+      });
     };
 
     // Subtle magnetic pull + click ripple for the primary CTAs.
@@ -59,6 +70,7 @@ export default function InteractionEffects() {
     window.addEventListener('mousemove', onMove, { passive: true });
 
     return () => {
+      window.cancelAnimationFrame(moveFrame);
       window.removeEventListener('mousemove', onMove);
       cleanups.forEach((cleanup) => cleanup());
     };
